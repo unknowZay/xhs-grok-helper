@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用你自己的 xAI API 密钥，让 Grok 起草小红书笔记：3 个标题、封面文案、正文和标签。不编造收入和个人经历。">
+  <meta name="theme-color" content="#c41230">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://api.x.ai; img-src data:; base-uri 'none'; object-src 'none'">
+  <title>小红书草稿助手 · Grok</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23c41230'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='16' fill='white' font-family='sans-serif'%3E稿%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="mast">
+      <p class="eyebrow">Grok · AI 工具与副业</p>
+      <h1>小红书草稿助手</h1>
+      <p class="lead">把你已经有的素材整理成一篇还没写完的笔记：3 个标题、一句封面文案、正文和标签。笔记里没写的经历和收入，这里不会替你编。</p>
+    </header>
+
+    <div class="layout">
+      <form id="form" class="card">
+        <div class="block">
+          <label for="api-key">xAI API 密钥</label>
+          <div class="key-row">
+            <input id="api-key" name="apiKey" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="粘贴你自己的密钥，以 xai- 开头">
+            <button type="button" class="ghost" id="toggle-key" aria-pressed="false">显示</button>
+            <button type="button" class="ghost" id="clear-key">清除</button>
+          </div>
+          <p class="hint" id="key-status">密钥只写进这台浏览器的 localStorage，请求直接发到 api.x.ai。</p>
+          <p class="hint"><a href="https://console.x.ai" target="_blank" rel="noopener noreferrer">到 xAI 控制台创建密钥</a></p>
+        </div>
+
+        <fieldset class="block">
+          <legend>笔记类型</legend>
+          <div class="types">
+            <label class="type"><input type="radio" name="postType" value="工具测评" checked> 工具测评</label>
+            <label class="type"><input type="radio" name="postType" value="副业复盘"> 副业复盘</label>
+            <label class="type"><input type="radio" name="postType" value="避坑指南"> 避坑指南</label>
+            <label class="type"><input type="radio" name="postType" value="教程"> 教程</label>
+          </div>
+          <p class="hint" id="type-hint"></p>
+        </fieldset>
+
+        <div class="block">
+          <label for="notes">主题和笔记</label>
+          <textarea id="notes" name="notes" rows="9" placeholder="例如：这周用 Grok 把一段英文报错翻成我能看懂的中文，再按它说的去改。有一步我没改对，是自己查文档才过的。想写成工具测评，但标题还没想好。"></textarea>
+          <p class="hint">写得越具体，占位越少。主题和笔记不会被这个页面保存。</p>
+        </div>
+
+        <aside class="notice">
+          <strong>发布前</strong>
+          草稿里的【请补上：…】要换成你的真实经历。不要用模型编的收入或故事。发小红书时勾选「笔记含AI合成内容」。
+        </aside>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+        <button type="submit" class="primary" id="submit">生成草稿</button>
+        <p class="hint">推理模型有时要等一会儿。这一次会计入你自己的 xAI 用量。</p>
+      </form>
+
+      <section class="card result" id="result" aria-live="polite">
+        <div id="empty">
+          <h2>草稿会出现在这里</h2>
+          <p>生成之后你会看到 3 个标题、封面文案、正文和标签。可以整段复制，再去小红书里改。</p>
+        </div>
+        <div id="ready" hidden>
+          <div class="notice" id="reminder"></div>
+
+          <div class="block">
+            <div class="section-head">
+              <h2>标题备选</h2>
+              <button type="button" class="ghost" data-copy="titles">复制</button>
+            </div>
+            <ol id="title-list"></ol>
+          </div>
+
+          <div class="block">
+            <div class="section-head">
+              <h2>封面文案</h2>
+              <button type="button" class="ghost" data-copy="cover">复制</button>
+            </div>
+            <p id="cover-text" class="cover-text"></p>
+          </div>
+
+          <div class="block">
+            <div class="section-head">
+              <h2>正文</h2>
+              <button type="button" class="ghost" data-copy="body">复制</button>
+            </div>
+            <div id="body-text" class="body"></div>
+            <p id="body-count" class="hint"></p>
+          </div>
+
+          <div class="block">
+            <div class="section-head">
+              <h2>标签</h2>
+              <button type="button" class="ghost" data-copy="tags">复制</button>
+            </div>
+            <div id="tag-list" class="tags"></div>
+          </div>
+
+          <button type="button" class="ghost wide" id="copy-all">复制整篇草稿</button>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <p>模型 <code>grok-4.7</code> · <code>POST https://api.x.ai/v1/chat/completions</code></p>
+      <p>提示词写在 <code>app.js</code> 里，可以直接读。源码：<a href="https://github.com/unknowZay/xhs-grok-helper">unknowZay/xhs-grok-helper</a></p>
+    </footer>
+  </div>
+  <div id="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
